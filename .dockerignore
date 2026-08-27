@@ -2,7 +2,10 @@
 __pycache__
 *.pyc
 pipeline
+tests
+.github
 seed/seed_guidelines.json
 seed/seed_match_log.json
 migrations
 README.md
+PREVENTION.md

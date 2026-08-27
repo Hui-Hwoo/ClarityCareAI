@@ -1,7 +1,7 @@
 import uuid as uuidlib
 
 from fastapi import Depends, FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session as OrmSession
 
@@ -12,9 +12,13 @@ app = FastAPI(title="guidelines-catalog")
 
 
 class GuidelineIn(BaseModel):
-    name: str
-    procedure_codes: str
-    content: str = ""
+    # Reject unknown fields rather than dropping them: an upstream rename should fail
+    # the request, not silently store a guideline with no drug codes.
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    procedure_codes: str = Field(min_length=1)
+    content: str = Field(min_length=1)
 
 
 class DeleteBatch(BaseModel):

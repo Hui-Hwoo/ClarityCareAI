@@ -53,7 +53,8 @@ flowchart TD
   upstream publisher gives us. They decide its shape and its schedule, we do not, and tonight's run
   fetches a fresh copy of it either way. Treat it as read-only.
 - `matcher/` — asks the API whether a guideline exists for a given drug code.
-- `ops/crontab` — when the refresh runs.
+- `ops/crontab` — when the refresh runs, and the read-only pre-flight check that runs 30
+  minutes ahead of it.
 - `migrations/` — Alembic schema migrations.
 - `deploy.sh` — how a change ships. Takes `dev` or `prod`.
 
@@ -102,7 +103,9 @@ get the repo. Postgres ends up on `localhost:55432` and the API on `localhost:80
 
 | What | Command |
 |---|---|
-| Run the refresh pipeline | `uv run python pipeline/upload.py` |
+| Check tonight's upstream file without writing anything | `uv run python -m pipeline.validate` |
+| Run the refresh pipeline | `uv run python -m pipeline.upload` |
+| Run the tests | `uv run pytest` |
 | Re-seed the catalog | `./seed.sh` |
 | Open a database shell | `docker compose exec db psql -U guidelines -d guidelines` |
 | Count both tables | `docker compose exec db psql -U guidelines -d guidelines -c "SELECT (SELECT count(*) FROM guideline) AS guidelines, (SELECT count(*) FROM match_log) AS match_log;"` |

@@ -1,4 +1,14 @@
 # guidelines-catalog batch host
 PATH=/usr/local/bin:/usr/bin:/bin
 
-15 2 * * * cd /srv/guidelines-catalog && uv run python pipeline/upload.py >> /var/log/guidelines-catalog/refresh.log 2>&1
+# Where cron sends output from a failed run. A real pager still needs wiring up
+# (PREVENTION.md section 5); this only makes a non-zero exit reach a human at all.
+MAILTO=oncall@example.com
+
+# Pre-flight, 30 minutes ahead of the refresh. Read-only, so a bad upstream file fails
+# here while the catalog is still intact and serving.
+45 1 * * * cd /srv/guidelines-catalog && uv run python -m pipeline.validate >> /var/log/guidelines-catalog/validate.log 2>&1 || echo "guidelines pre-flight FAILED, refresh at 02:15 will likely fail too, see /var/log/guidelines-catalog/validate.log"
+
+# The refresh. Redirecting into the log file swallows the output cron would otherwise
+# mail, so the exit code has to be turned back into something MAILTO can deliver.
+15 2 * * * cd /srv/guidelines-catalog && uv run python -m pipeline.upload >> /var/log/guidelines-catalog/refresh.log 2>&1 || echo "guidelines refresh FAILED, see /var/log/guidelines-catalog/refresh.log"

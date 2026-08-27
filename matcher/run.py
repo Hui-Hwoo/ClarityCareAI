@@ -11,6 +11,11 @@ log = logging.getLogger("matcher")
 API_BASE = os.environ.get("API_BASE", "http://api:8000")
 INTERVAL = float(os.environ.get("INTERVAL", "2"))
 
+# A single fallback is routine; a sustained run of them is an outage. Alert on the rate,
+# which is the signal that was missing when the catalog was empty all night.
+WINDOW = int(os.environ.get("FALLBACK_WINDOW", "20"))
+ALERT_RATE = float(os.environ.get("FALLBACK_ALERT_RATE", "0.5"))
+
 CODES = [
     "27669-8462-80",
     "34241-7559-10",
@@ -55,28 +60,64 @@ CODES = [
 ]
 
 
-def match_once():
+def match_once(stats):
+    """Look up one code.
+
+    The three outcomes are logged differently on purpose. A catalog that cannot be
+    reached is an error; a code with no guideline is normal. Reporting both at INFO with
+    the same wording is what made an eight-hour outage look like ordinary traffic.
+    """
     code = random.choice(CODES)
+    stats["lookups"] += 1
+
     try:
         resp = requests.get(
             f"{API_BASE}/guidelines/candidates", params={"code": code}, timeout=10
         )
+        resp.raise_for_status()
         candidates = resp.json().get("candidates", [])
-    except Exception:
-        log.info("candidate lookup unavailable for code %s, using fallback", code)
+    except requests.RequestException as exc:
+        stats["errors"] += 1
+        stats["fallbacks"] += 1
+        log.error(
+            "catalog lookup failed for code %s (%s), using fallback",
+            code,
+            f"{type(exc).__name__}: {exc}",
+        )
+        return
+    except ValueError as exc:
+        stats["errors"] += 1
+        stats["fallbacks"] += 1
+        log.error("catalog returned an unreadable response for code %s: %s", code, exc)
         return
 
     if candidates:
         pick = candidates[0]
         log.info("matched guideline %s for code %s", pick["name"], code)
     else:
+        stats["fallbacks"] += 1
         log.info("no guideline for code %s, using fallback", code)
+
+
+def report(stats):
+    rate = stats["fallbacks"] / stats["lookups"]
+    log.log(
+        logging.WARNING if rate >= ALERT_RATE else logging.INFO,
+        "fallback rate %.0f%% over last %d lookups (%d lookup errors)",
+        rate * 100,
+        stats["lookups"],
+        stats["errors"],
+    )
 
 
 def main():
     log.info("matcher starting against %s", API_BASE)
+    stats = {"lookups": 0, "fallbacks": 0, "errors": 0}
     while True:
-        match_once()
+        match_once(stats)
+        if stats["lookups"] >= WINDOW:
+            report(stats)
+            stats = {"lookups": 0, "fallbacks": 0, "errors": 0}
         time.sleep(INTERVAL)
 
 
