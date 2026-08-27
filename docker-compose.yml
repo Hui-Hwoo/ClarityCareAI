@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: guidelines
+      POSTGRES_PASSWORD: guidelines
+      POSTGRES_DB: guidelines
+    ports:
+      - "55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U guidelines"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg2://guidelines:guidelines@db:5432/guidelines
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  matcher:
+    build:
+      context: .
+      dockerfile: matcher/Dockerfile
+    environment:
+      API_BASE: http://api:8000
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+  pgdata:

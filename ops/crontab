@@ -1,0 +1,4 @@
+# guidelines-catalog batch host
+PATH=/usr/local/bin:/usr/bin:/bin
+
+15 2 * * * cd /srv/guidelines-catalog && uv run python pipeline/upload.py >> /var/log/guidelines-catalog/refresh.log 2>&1

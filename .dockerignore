@@ -1,0 +1,8 @@
+.venv
+__pycache__
+*.pyc
+pipeline
+seed/seed_guidelines.json
+seed/seed_match_log.json
+migrations
+README.md
